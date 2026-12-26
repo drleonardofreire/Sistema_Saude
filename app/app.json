@@ -5,24 +5,22 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#0E7A5F",
+      "resizeMode": "contain"
+    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.jalecodigital.app"
+      "bundleIdentifier": "br.com.jalecodigital.app"
     },
     "android": {
-      "package": "com.jalecodigital.app",
+      "package": "br.com.jalecodigital.app",
       "adaptiveIcon": {
         "backgroundColor": "#0E7A5F"
       }
     },
     "web": {
       "bundler": "metro"
-    },
-    "plugins": [
-      "expo-asset",
-      "expo-font",
-      "expo-secure-store",
-      "expo-sqlite"
-    ]
+    }
   }
 }

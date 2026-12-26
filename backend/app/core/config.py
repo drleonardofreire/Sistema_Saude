@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     RESET_PASSWORD_TOKEN_EXPIRE_MINUTES: int = 15
     GOOGLE_CLIENT_ID: str = ""
     SENTRY_DSN: str = ""
+    ENABLE_DOCS: bool = True
+    ALLOWED_ORIGINS: str = ""
 
     CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
@@ -27,6 +29,18 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8081",
         "http://127.0.0.1:19006",
     ]
+
+    def get_cors_origins(self) -> list[str]:
+        """Retorna origens permitidas combinando ALLOWED_ORIGINS (CSV) e CORS_ORIGINS."""
+        if self.ENVIRONMENT == "development":
+            return ["*"]
+        if self.ALLOWED_ORIGINS.strip():
+            return [
+                origin.strip()
+                for origin in self.ALLOWED_ORIGINS.split(",")
+                if origin.strip()
+            ]
+        return self.CORS_ORIGINS
 
     model_config = SettingsConfigDict(
         env_file=".env",
