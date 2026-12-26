@@ -1,0 +1,40 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Configurações tipadas carregadas a partir das variáveis de ambiente (.env)."""
+
+    PROJECT_NAME: str = "Jaleco Digital API"
+    VERSION: str = "1.0.0"
+    API_V1_STR: str = "/api/v1"
+
+    ENVIRONMENT: str = "development"
+    DATABASE_URL: str
+    JWT_SECRET_KEY: str
+    GOOGLE_CLIENT_ID: str = ""
+
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://localhost:8081",
+        "http://localhost:19006",
+        "http://127.0.0.1:8081",
+        "http://127.0.0.1:19006",
+    ]
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Retorna instância cacheada das configurações da aplicação."""
+    return Settings()
+
+
+settings = get_settings()
