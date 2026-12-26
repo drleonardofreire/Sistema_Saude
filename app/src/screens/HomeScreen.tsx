@@ -14,11 +14,14 @@ import {
   ModuleCard,
   PrimaryButton,
 } from '../components';
+import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 
 export function HomeScreen() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
+  const firstName = user?.name?.trim().split(' ')[0] || 'Fisioterapeuta';
 
   return (
     <View
@@ -28,7 +31,7 @@ export function HomeScreen() {
       ]}
     >
       <CurvedHeader
-        title="Olá, Leonardo"
+        title={`Olá, ${firstName}`}
         subtitle="Pronto para o plantão de hoje?"
       />
 
