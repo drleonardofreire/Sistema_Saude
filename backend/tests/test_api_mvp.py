@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -9,9 +8,9 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.db.seed_content import seed_content
 from app.db.session import Base, get_db
 from app.main import app
-from app.models.content import ContentItem, ContentType
 
 
 @compiles(JSONB, "sqlite")
@@ -43,22 +42,7 @@ def client():
     app.dependency_overrides[get_db] = override_get_db
 
     with TestingSessionLocal() as db:
-        db.add(
-            ContentItem(
-                id=uuid.uuid4(),
-                slug="indice-tobin",
-                type=ContentType.CALCULATOR.value,
-                category="Índices Preditivos",
-                title="Índice de Tobin (IRRS)",
-                subtitle="FR / Vt",
-                payload={"kind": "calculator"},
-                clinical_reference="Yang & Tobin, NEJM 1991",
-                version=1,
-                is_mvp=True,
-                is_active=True,
-            )
-        )
-        db.commit()
+        seed_content(db)
 
     with TestClient(app) as test_client:
         yield test_client
@@ -74,8 +58,35 @@ def test_health_check(client: TestClient):
     assert body["status"] == "ok"
 
 
+def test_content_versions_and_mvp_items_contract(client: TestClient):
+    versions_res = client.get("/api/v1/content/versions")
+    assert versions_res.status_code == 200
+    versions = {v["module_type"]: v["version"] for v in versions_res.json()}
+    assert versions.get("calculator", 0) >= 1
+    assert versions.get("scale", 0) >= 1
+
+    items_res = client.get("/api/v1/content/items?is_mvp=true")
+    assert items_res.status_code == 200
+    items = items_res.json()
+    assert len(items) == 6
+
+    expected_slugs = {
+        "gasometria-arterial",
+        "peso-predito-vt",
+        "indice-tobin",
+        "escala-glasgow",
+        "escala-mrc",
+        "escala-borg-modificada",
+    }
+    assert {item["slug"] for item in items} == expected_slugs
+
+    for item in items:
+        assert isinstance(item["payload"], dict) and len(item["payload"]) > 0
+        assert isinstance(item["clinical_reference"], str)
+        assert len(item["clinical_reference"].strip()) > 0
+
+
 def test_auth_lgpd_and_sync_last_write_wins(client: TestClient):
-    # 1. Registro
     reg = client.post(
         "/api/v1/auth/register",
         json={
@@ -93,17 +104,14 @@ def test_auth_lgpd_and_sync_last_write_wins(client: TestClient):
 
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
-    # 2. /users/me
     me = client.get("/api/v1/users/me", headers=headers)
     assert me.status_code == 200
     assert me.json()["email"] == "leonardo@teste.com"
 
-    # 3. Buscar item de conteúdo
     items_res = client.get("/api/v1/content/items?is_mvp=true")
     assert items_res.status_code == 200
     item_id = items_res.json()[0]["id"]
 
-    # 4. Sync LWW: timestamp mais recente vence; mais antigo não sobrescreve
     t_new = datetime.now(timezone.utc)
     t_old = t_new - timedelta(minutes=10)
 
@@ -124,7 +132,7 @@ def test_auth_lgpd_and_sync_last_write_wins(client: TestClient):
     assert sync1.status_code == 200
     assert sync1.json()["favorites"][0]["is_deleted"] is False
 
-    # Tentativa com timestamp antigo tentando deletar NÃO deve sobrescrever
+    # Timestamp mais antigo tentando deletar NÃO deve sobrescrever o mais recente
     sync2 = client.post(
         "/api/v1/sync",
         headers=headers,
@@ -142,7 +150,7 @@ def test_auth_lgpd_and_sync_last_write_wins(client: TestClient):
     assert sync2.status_code == 200
     assert sync2.json()["favorites"][0]["is_deleted"] is False
 
-    # 5. Exclusão definitiva LGPD
+    # Exclusão definitiva LGPD
     del_res = client.delete("/api/v1/users/me", headers=headers)
     assert del_res.status_code == 200
 

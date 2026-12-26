@@ -23,10 +23,11 @@ import { MainStackParamList } from '../navigation/MainStack';
 import { ContentItem, contentService } from '../services/contentService';
 import { useTheme } from '../theme/ThemeContext';
 import {
+  CalculatorInputSpec,
   ClinicalInterpretation,
   evaluateCalculator,
-  parseLocalizedNumber,
-} from '../utils/clinicalCalculators';
+  validateCalculatorInputs,
+} from '../utils/clinicalCalculations';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'CalculatorDetail'>;
 
@@ -107,39 +108,10 @@ export function CalculatorDetailScreen({ navigation, route }: Props) {
 
   function handleInterpret() {
     if (!item) return;
-    const nextErrors: Record<string, string> = {};
-
-    for (const inp of inputs) {
-      const raw = values[inp.key] ?? '';
-      if (inp.type === 'select') {
-        if (inp.required && !raw) {
-          nextErrors[inp.key] = 'Selecione uma opção.';
-        }
-        continue;
-      }
-
-      const trimmed = raw.trim();
-      if (!trimmed) {
-        if (inp.required) {
-          nextErrors[inp.key] = 'Campo obrigatório.';
-        }
-        continue;
-      }
-
-      const parsed = parseLocalizedNumber(trimmed);
-      if (parsed === null) {
-        nextErrors[inp.key] = 'Informe um número válido.';
-        continue;
-      }
-
-      if (inp.min !== undefined && parsed < inp.min) {
-        nextErrors[inp.key] = `Valor mínimo permitido: ${inp.min}${inp.unit ? ` ${inp.unit}` : ''}.`;
-        continue;
-      }
-      if (inp.max !== undefined && parsed > inp.max) {
-        nextErrors[inp.key] = `Valor máximo permitido: ${inp.max}${inp.unit ? ` ${inp.unit}` : ''}.`;
-      }
-    }
+    const nextErrors = validateCalculatorInputs(
+      inputs as CalculatorInputSpec[],
+      values
+    );
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {

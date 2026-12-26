@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     RESET_PASSWORD_TOKEN_EXPIRE_MINUTES: int = 15
     GOOGLE_CLIENT_ID: str = ""
+    SENTRY_DSN: str = ""
 
     CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

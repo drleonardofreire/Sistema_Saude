@@ -9,7 +9,10 @@ import { ContentProvider } from './src/contexts/ContentContext';
 import { AuthStack } from './src/navigation/AuthStack';
 import { MainStack } from './src/navigation/MainStack';
 import { SplashTermsScreen } from './src/screens/SplashTermsScreen';
+import { initMonitoring } from './src/services/monitoring';
 import { ThemeProvider } from './src/theme/ThemeContext';
+
+initMonitoring();
 
 function RootNavigator() {
   const { isLoading, hasAcceptedTerms, isAuthenticated } = useAuth();

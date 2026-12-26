@@ -11,30 +11,63 @@ interface AlertBadgeProps {
 }
 
 export function AlertBadge({ label, variant = 'warning' }: AlertBadgeProps) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
-  const colorMap: Record<AlertBadgeVariant, string> = {
-    warning: theme.colors.warning,
-    error: theme.colors.error,
-    success: theme.colors.accent,
-  };
+  const palette: Record<
+    AlertBadgeVariant,
+    { bg: string; border: string; text: string }
+  > = isDark
+    ? {
+        warning: {
+          bg: 'rgba(245, 158, 11, 0.22)',
+          border: 'rgba(245, 158, 11, 0.55)',
+          text: '#FDE68A',
+        },
+        error: {
+          bg: 'rgba(248, 113, 113, 0.20)',
+          border: 'rgba(248, 113, 113, 0.50)',
+          text: '#FECACA',
+        },
+        success: {
+          bg: 'rgba(34, 197, 94, 0.20)',
+          border: 'rgba(34, 197, 94, 0.50)',
+          text: '#A7F3D0',
+        },
+      }
+    : {
+        warning: {
+          bg: 'rgba(245, 158, 11, 0.18)',
+          border: 'rgba(245, 158, 11, 0.55)',
+          text: '#78350F',
+        },
+        error: {
+          bg: 'rgba(220, 38, 38, 0.12)',
+          border: 'rgba(220, 38, 38, 0.45)',
+          text: '#991B1B',
+        },
+        success: {
+          bg: 'rgba(34, 197, 94, 0.18)',
+          border: 'rgba(34, 197, 94, 0.50)',
+          text: '#0B3D2E',
+        },
+      };
 
-  const baseColor = colorMap[variant];
+  const colors = palette[variant];
 
   return (
     <View
       style={[
         styles.badge,
         {
-          backgroundColor: `${baseColor}22`,
-          borderColor: `${baseColor}55`,
+          backgroundColor: colors.bg,
+          borderColor: colors.border,
           borderRadius: theme.radius.pill,
           paddingHorizontal: theme.spacing.sm + 2,
           paddingVertical: theme.spacing.xs,
         },
       ]}
     >
-      <Text style={[styles.label, { color: baseColor }]}>{label}</Text>
+      <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
     </View>
   );
 }
