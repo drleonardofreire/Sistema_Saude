@@ -5,8 +5,9 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
+import { ContentProvider } from './src/contexts/ContentContext';
 import { AuthStack } from './src/navigation/AuthStack';
-import { RootTabs } from './src/navigation/RootTabs';
+import { MainStack } from './src/navigation/MainStack';
 import { SplashTermsScreen } from './src/screens/SplashTermsScreen';
 import { ThemeProvider } from './src/theme/ThemeContext';
 
@@ -30,7 +31,7 @@ function RootNavigator() {
     return <AuthStack />;
   }
 
-  return <RootTabs />;
+  return <MainStack />;
 }
 
 export default function App() {
@@ -38,10 +39,12 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
-          <NavigationContainer>
-            <StatusBar style="light" />
-            <RootNavigator />
-          </NavigationContainer>
+          <ContentProvider>
+            <NavigationContainer>
+              <StatusBar style="light" />
+              <RootNavigator />
+            </NavigationContainer>
+          </ContentProvider>
         </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>

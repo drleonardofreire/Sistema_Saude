@@ -10,6 +10,7 @@ interface CurvedHeaderProps {
   subtitle?: string;
   rightSlot?: React.ReactNode;
   showThemeToggle?: boolean;
+  onBack?: () => void;
 }
 
 export function CurvedHeader({
@@ -17,6 +18,7 @@ export function CurvedHeader({
   subtitle,
   rightSlot,
   showThemeToggle = true,
+  onBack,
 }: CurvedHeaderProps) {
   const { theme, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -36,6 +38,24 @@ export function CurvedHeader({
       ]}
     >
       <View style={styles.row}>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            accessibilityLabel="Voltar"
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.themeButton,
+              {
+                backgroundColor: 'rgba(255, 255, 255, 0.16)',
+                borderRadius: theme.radius.pill,
+                opacity: pressed ? 0.75 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+          </Pressable>
+        ) : null}
+
         <View style={styles.textBlock}>
           <Text
             style={[
