@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Jaleco Digital",
+    "slug": "jaleco-digital",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.jalecodigital.app"
+    },
+    "android": {
+      "package": "com.jalecodigital.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0E7A5F"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
