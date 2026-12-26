@@ -1,18 +1,22 @@
+import NetInfo from '@react-native-community/netinfo';
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
+import { localDb } from '../db/localDb';
 import {
   ContentItem,
   FavoriteRecord,
   ProgressRecord,
   contentService,
 } from '../services/contentService';
+import { syncService } from '../services/syncService';
 import { useAuth } from './AuthContext';
 
 interface LatestProgress {
@@ -26,8 +30,13 @@ interface ContentContextValue {
   progress: ProgressRecord[];
   latestProgress: LatestProgress | null;
   isLoading: boolean;
+  isOnline: boolean;
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
+  pendingSyncCount: number;
   error: string | null;
   refreshAll: () => Promise<void>;
+  syncNow: () => Promise<void>;
   isFavorite: (contentItemId: string) => boolean;
   toggleFavorite: (contentItemId: string) => Promise<void>;
   recordProgress: (
@@ -41,42 +50,103 @@ const ContentContext = createContext<ContentContextValue | undefined>(
 );
 
 export function ContentProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [items, setItems] = useState<ContentItem[]>([]);
   const [favorites, setFavorites] = useState<FavoriteRecord[]>([]);
   const [progress, setProgress] = useState<ProgressRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  const wasOnlineRef = useRef<boolean | null>(null);
+
+  const loadFromLocal = useCallback(async () => {
+    const [localItems, localFavs, localProg, syncedAt, pending] =
+      await Promise.all([
+        contentService.getContentItems({ is_mvp: true }),
+        contentService.getFavorites(false),
+        contentService.getProgress(),
+        syncService.getLastSyncedAt(),
+        syncService.getPendingCount(),
+      ]);
+    setItems(localItems);
+    setFavorites(localFavs);
+    setProgress(localProg);
+    setLastSyncedAt(syncedAt);
+    setPendingSyncCount(pending);
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setIsSyncing(true);
+    try {
+      const res = await syncService.syncAll(true);
+      setIsOnline(res.online);
+      setLastSyncedAt(res.syncedAt);
+      setPendingSyncCount(res.pendingCount);
+      await loadFromLocal();
+    } catch {
+      // Mantém dados locais se a API estiver indisponível
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [isAuthenticated, loadFromLocal]);
 
   const refreshAll = useCallback(async () => {
     if (!isAuthenticated) {
+      await localDb.clearUserLocalData();
       setItems([]);
       setFavorites([]);
       setProgress([]);
+      setLastSyncedAt(null);
+      setPendingSyncCount(0);
       return;
     }
 
     setIsLoading(true);
     setError(null);
     try {
-      const [loadedItems, loadedFavorites, loadedProgress] = await Promise.all([
-        contentService.getContentItems({ is_mvp: true }),
-        contentService.getFavorites(false),
-        contentService.getProgress(),
-      ]);
-      setItems(loadedItems);
-      setFavorites(loadedFavorites);
-      setProgress(loadedProgress);
+      // 1. Leitura local-first imediata
+      await loadFromLocal();
+      // 2. Sincronização em segundo plano (download incremental + flush da fila)
+      syncService
+        .syncAll(false)
+        .then(async (res) => {
+          setIsOnline(res.online);
+          setLastSyncedAt(res.syncedAt);
+          setPendingSyncCount(res.pendingCount);
+          await loadFromLocal();
+        })
+        .catch(() => {});
     } catch {
-      setError('Não foi possível carregar os conteúdos clínicos.');
+      setError('Não foi possível carregar os dados locais.');
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, loadFromLocal]);
 
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      const online = Boolean(
+        state.isConnected && state.isInternetReachable !== false
+      );
+      setIsOnline(online);
+
+      if (online && wasOnlineRef.current === false && isAuthenticated) {
+        syncNow();
+      }
+      wasOnlineRef.current = online;
+    });
+
+    return () => unsubscribe();
+  }, [isAuthenticated, syncNow]);
 
   const favoriteIds = useMemo(
     () =>
@@ -95,45 +165,15 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
     async (contentItemId: string) => {
       const currentlyFavorite = favoriteIds.has(contentItemId);
       const nextDeleted = currentlyFavorite;
-      const now = new Date().toISOString();
 
-      // Atualização otimista para resposta imediata na UI
-      setFavorites((prev) => {
-        const idx = prev.findIndex((f) => f.content_item_id === contentItemId);
-        if (idx === -1) {
-          return [
-            {
-              id: `temp-${contentItemId}`,
-              user_id: 'me',
-              content_item_id: contentItemId,
-              is_deleted: nextDeleted,
-              updated_at: now,
-            },
-            ...prev,
-          ];
-        }
-        const clone = [...prev];
-        clone[idx] = { ...clone[idx], is_deleted: nextDeleted, updated_at: now };
-        return clone;
-      });
-
-      try {
-        const saved = await contentService.toggleFavorite(
-          contentItemId,
-          nextDeleted
-        );
-        setFavorites((prev) => {
-          const filtered = prev.filter(
-            (f) => f.content_item_id !== contentItemId
-          );
-          return saved.is_deleted ? filtered : [saved, ...filtered];
-        });
-      } catch {
-        // Reverte recarregando do servidor em caso de erro
-        await refreshAll();
-      }
+      await contentService.toggleFavorite(
+        contentItemId,
+        nextDeleted,
+        user?.id ?? 'me'
+      );
+      await loadFromLocal();
     },
-    [favoriteIds, refreshAll]
+    [favoriteIds, loadFromLocal, user?.id]
   );
 
   const recordProgress = useCallback(
@@ -141,38 +181,14 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
       contentItemId: string,
       lastResult: Record<string, unknown> | null
     ) => {
-      const now = new Date().toISOString();
-      setProgress((prev) => {
-        const without = prev.filter((p) => p.content_item_id !== contentItemId);
-        return [
-          {
-            id: `temp-${contentItemId}`,
-            user_id: 'me',
-            content_item_id: contentItemId,
-            last_result: lastResult,
-            accessed_at: now,
-            updated_at: now,
-          },
-          ...without,
-        ];
-      });
-
-      try {
-        const saved = await contentService.saveProgress(
-          contentItemId,
-          lastResult
-        );
-        setProgress((prev) => {
-          const without = prev.filter(
-            (p) => p.content_item_id !== contentItemId
-          );
-          return [saved, ...without];
-        });
-      } catch {
-        // Mantém otimista localmente até próxima sincronização
-      }
+      await contentService.saveProgress(
+        contentItemId,
+        lastResult,
+        user?.id ?? 'me'
+      );
+      await loadFromLocal();
     },
-    []
+    [loadFromLocal, user?.id]
   );
 
   const latestProgress = useMemo<LatestProgress | null>(() => {
@@ -193,8 +209,13 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
       progress,
       latestProgress,
       isLoading,
+      isOnline,
+      isSyncing,
+      lastSyncedAt,
+      pendingSyncCount,
       error,
       refreshAll,
+      syncNow,
       isFavorite,
       toggleFavorite,
       recordProgress,
@@ -205,8 +226,13 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
       progress,
       latestProgress,
       isLoading,
+      isOnline,
+      isSyncing,
+      lastSyncedAt,
+      pendingSyncCount,
       error,
       refreshAll,
+      syncNow,
       isFavorite,
       toggleFavorite,
       recordProgress,

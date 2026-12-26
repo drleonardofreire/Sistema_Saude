@@ -1,4 +1,6 @@
+import { localDb } from '../db/localDb';
 import { api } from './api';
+import { isDeviceOnline, syncService } from './syncService';
 
 export type ContentType = 'calculator' | 'scale' | 'pop' | 'exam';
 
@@ -40,56 +42,100 @@ export const contentService = {
     category?: string;
     is_mvp?: boolean;
   }): Promise<ContentItem[]> {
-    const { data } = await api.get<ContentItem[]>('/content/items', {
-      params,
-    });
-    return data;
+    await localDb.init();
+    const cached = await localDb.getAllContent(params);
+    if (cached.length > 0) {
+      return cached;
+    }
+
+    const online = await isDeviceOnline();
+    if (!online) {
+      return [];
+    }
+
+    await syncService.downloadInitialContent(true);
+    return localDb.getAllContent(params);
   },
 
   async getContentBySlug(slug: string): Promise<ContentItem> {
+    await localDb.init();
+    const localItem = await localDb.getContentBySlug(slug);
+    if (localItem) {
+      return localItem;
+    }
+
     const { data } = await api.get<ContentItem>(`/content/items/${slug}`);
+    await localDb.upsertContentItems([data]);
     return data;
   },
 
   async getFavorites(includeDeleted = false): Promise<FavoriteRecord[]> {
-    const { data } = await api.get<FavoriteRecord[]>('/user-data/favorites', {
-      params: { include_deleted: includeDeleted },
-    });
-    return data;
+    await localDb.init();
+    return localDb.getFavorites(includeDeleted);
   },
 
   async toggleFavorite(
     contentItemId: string,
-    isDeleted: boolean
+    isDeleted: boolean,
+    userId = 'me'
   ): Promise<FavoriteRecord> {
-    const { data } = await api.put<FavoriteRecord>(
-      `/user-data/favorites/${contentItemId}`,
-      {
-        is_deleted: isDeleted,
-        updated_at: new Date().toISOString(),
-      }
+    await localDb.init();
+    const now = new Date().toISOString();
+    const record: FavoriteRecord = {
+      id: `local-fav-${contentItemId}`,
+      user_id: userId,
+      content_item_id: contentItemId,
+      is_deleted: isDeleted,
+      updated_at: now,
+    };
+
+    await localDb.upsertFavoriteLWW(record);
+    await syncService.enqueueAction(
+      'favorite',
+      contentItemId,
+      isDeleted ? 'delete' : 'upsert',
+      { is_deleted: isDeleted, updated_at: now }
     );
-    return data;
+
+    if (await isDeviceOnline()) {
+      syncService.flushSyncQueue().catch(() => {});
+    }
+
+    return record;
   },
 
   async getProgress(): Promise<ProgressRecord[]> {
-    const { data } = await api.get<ProgressRecord[]>('/user-data/progress');
-    return data;
+    await localDb.init();
+    return localDb.getProgress();
   },
 
   async saveProgress(
     contentItemId: string,
-    lastResult: Record<string, unknown> | null
+    lastResult: Record<string, unknown> | null,
+    userId = 'me'
   ): Promise<ProgressRecord> {
+    await localDb.init();
     const now = new Date().toISOString();
-    const { data } = await api.put<ProgressRecord>(
-      `/user-data/progress/${contentItemId}`,
-      {
-        last_result: lastResult,
-        accessed_at: now,
-        updated_at: now,
-      }
-    );
-    return data;
+    const record: ProgressRecord = {
+      id: `local-prog-${contentItemId}`,
+      user_id: userId,
+      content_item_id: contentItemId,
+      last_result: lastResult,
+      accessed_at: now,
+      updated_at: now,
+    };
+
+    await localDb.upsertProgressLWW(record);
+    await syncService.enqueueAction('progress', contentItemId, 'upsert', {
+      last_result: lastResult,
+      accessed_at: now,
+      updated_at: now,
+    });
+
+    if (await isDeviceOnline()) {
+      syncService.flushSyncQueue().catch(() => {});
+    }
+
+    return record;
   },
 };

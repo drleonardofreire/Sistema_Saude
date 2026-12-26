@@ -13,8 +13,9 @@ import {
   View,
 } from 'react-native';
 
-import { AlertBadge, CurvedHeader } from '../components';
+import { AlertBadge, CurvedHeader, SyncStatusBanner } from '../components';
 import { ProfileType, useAuth } from '../contexts/AuthContext';
+import { useContent } from '../contexts/ContentContext';
 import { useTheme } from '../theme/ThemeContext';
 
 const PROFILE_LABELS: Record<ProfileType, string> = {
@@ -27,6 +28,7 @@ const PROFILE_LABELS: Record<ProfileType, string> = {
 export function ProfileScreen() {
   const { theme, isDark, toggleTheme } = useTheme();
   const { user, signOut, deleteAccount } = useAuth();
+  const { isSyncing, syncNow } = useContent();
 
   const [deleting, setDeleting] = useState(false);
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
@@ -164,6 +166,52 @@ export function ProfileScreen() {
           </View>
         </View>
 
+        {/* Sincronização Offline-First */}
+        <View
+          style={[
+            styles.card,
+            theme.shadows.card,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radius.lg,
+              padding: theme.spacing.lg,
+              gap: theme.spacing.sm,
+            },
+          ]}
+        >
+          <Text style={[theme.typography.h3, { color: theme.colors.text }]}>
+            Sincronização Offline
+          </Text>
+          <SyncStatusBanner />
+          <Pressable
+            onPress={syncNow}
+            disabled={isSyncing}
+            style={({ pressed }) => [
+              styles.syncButton,
+              {
+                borderColor: theme.colors.primary,
+                borderRadius: theme.radius.pill,
+                opacity: isSyncing ? 0.6 : pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name="sync-outline"
+              size={18}
+              color={theme.colors.primary}
+            />
+            <Text
+              style={[
+                theme.typography.bodyBold,
+                { color: theme.colors.primary },
+              ]}
+            >
+              {isSyncing ? 'Sincronizando...' : 'Sincronizar agora'}
+            </Text>
+          </Pressable>
+        </View>
+
         {/* Sair */}
         <Pressable
           onPress={signOut}
@@ -294,6 +342,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     borderWidth: 1,
+  },
+  syncButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    paddingVertical: 10,
+    marginTop: 4,
   },
   deleteLink: {
     alignSelf: 'center',

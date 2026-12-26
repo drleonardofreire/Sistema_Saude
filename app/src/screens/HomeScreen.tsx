@@ -15,6 +15,7 @@ import {
   CurvedHeader,
   ModuleCard,
   PrimaryButton,
+  SyncStatusBanner,
 } from '../components';
 import { useAuth } from '../contexts/AuthContext';
 import { useContent } from '../contexts/ContentContext';
@@ -72,6 +73,8 @@ export function HomeScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <SyncStatusBanner compact />
+
         {/* Barra de busca em tempo real */}
         <View style={{ gap: theme.spacing.xs }}>
           <View
